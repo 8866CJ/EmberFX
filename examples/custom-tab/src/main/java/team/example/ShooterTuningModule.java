@@ -43,6 +43,8 @@ import java.util.List;
 public final class ShooterTuningModule implements DashModule {
     @Override public String id() { return "shooter-tuning"; }
 
+    @Override public int apiVersion() { return DashModule.API_VERSION; } // recorded at build time
+
     @Override public String name() { return "Shooter tuning tab (example)"; }
 
     @Override

@@ -22,12 +22,13 @@ public final class TileTypes {
             List.of(Setting.text("format", "Number format", "%.2f"),
                 Setting.text("trueText", "Text when true", "TRUE"),
                 Setting.text("falseText", "Text when false", "FALSE"),
-                Setting.number("fontSize", "Font size", 28)),
+                Setting.number("fontSize", "Font size", 28),
+                Setting.text("colors", "Text colors, first match wins (e.g. READY=#22c55e, >50=#ef4444)", "")),
             220, 120, Set.of("double", "float", "int", "string", "double[]", "float[]", "int[]", "string[]", "boolean[]"),
             TextTile::new),
         new TileType("boolean", "Boolean box", "Fills green when true and red when false.",
-            List.of(Setting.text("trueText", "Text when true", ""),
-                Setting.text("falseText", "Text when false", ""),
+            List.of(Setting.text("trueText", "Text when true", "TRUE"),
+                Setting.text("falseText", "Text when false", "FALSE"),
                 Setting.text("trueColor", "Color when true", "#22c55e"),
                 Setting.text("falseColor", "Color when false", "#ef4444")),
             180, 120, Set.of("boolean"), BooleanTile::new),
@@ -75,7 +76,7 @@ public final class TileTypes {
             260, 280, Set.of("SwerveDrive", "struct:SwerveModuleState[]"), SwerveTile::new),
         new TileType("matchtime", "Match timer", "Time left in the match, with mode, alliance and game data from the FMS.",
             List.of(Setting.number("caution", "Yellow at (seconds)", 30), Setting.number("danger", "Red at (seconds)", 15),
-                Setting.number("fontSize", "Font size", 48),
+                Setting.number("fontSize", "Font size", 84),
                 Setting.text("fmsTable", "FMS info table", "/FMSInfo")),
             320, 160, Set.of(), MatchTimerTile::new),
         new TileType("button", "Button", "Sends true when pressed. On a robot Command, it runs the command.",
@@ -183,6 +184,11 @@ public final class TileTypes {
         String id = json.path("type").asText("text");
         TileType type = find(id);
         TileConfig config = new TileConfig(json, type);
-        return type == null ? Tile.missing(config, id) : type.factory().apply(config);
+        if (type == null) return Tile.missing(config, id);
+        try {
+            return type.factory().apply(config);
+        } catch (RuntimeException | LinkageError e) { // a plugin tile mustn't stop the app opening
+            return Tile.failed(config, e);
+        }
     }
 }

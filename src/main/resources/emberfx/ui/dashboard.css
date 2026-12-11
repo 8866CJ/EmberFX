@@ -1,11 +1,13 @@
 /*
- * EmberFX look: a dark slate theme with rounded cards on a dotted canvas.
+ * EmberFX look: a dark slate theme with rounded cards (a faint sky glow inside) on a canvas that
+ * shows a dot grid and dashed sky tile outlines while editing.
  * Every built-in screen uses these style classes, and so can team modules.
  * The colors match the constants in Style.java, which code uses for colors that change at runtime.
  *
  * Palette (Tailwind slate):
  *   950 #020617 background   900 #0f172a panels   800 #1e293b cards, borders
  *   700 #334155 hover        400 #94a3b8 muted text   50 #f8fafc text
+ *   Accent: sky 400 #38bdf8; card fill #1a2438 (800 at 70% over 900)
  */
 
 .root {
@@ -50,7 +52,7 @@
     -fx-padding: 0;
     -fx-alignment: center; /* the default for buttons, lost when the "button" class is replaced */
     -fx-background-color: transparent;
-    -fx-background-radius: 6;
+    -fx-background-radius: 8;
     -fx-border-color: transparent;
     -fx-text-fill: #94a3b8;
     -fx-font-size: 12px;
@@ -65,12 +67,12 @@
 
 .nav-button:selected {
     -fx-background-color: #1e293b;
-    -fx-background-radius: 18;
     -fx-text-fill: #f8fafc;
 }
 
-.nav-button:selected:hover {
-    -fx-background-radius: 6;
+/* The edit pencil while editing: bright stroke with a sky glow. */
+.nav-button:selected .icon {
+    -fx-effect: dropshadow(gaussian, rgba(56, 189, 248, 0.8), 6, 0, 0, 0);
 }
 
 /* A numbered tab button: the number sits inside a rounded square outline. */
@@ -152,14 +154,18 @@
 }
 
 .toolbar-bar {
-    -fx-padding: 10 16;
-    -fx-spacing: 10;
+    -fx-padding: 0 18;
+    -fx-spacing: 14;
+    -fx-min-height: 56;
+    -fx-pref-height: 56;
+    -fx-max-height: 56;
     -fx-alignment: center-left;
+    -fx-background-color: #020617;
     -fx-border-color: transparent transparent #1e293b transparent;
 }
 
 .page-title {
-    -fx-font-size: 15px;
+    -fx-font-size: 17px;
     -fx-font-weight: bold;
     -fx-text-fill: #f8fafc;
 }
@@ -192,9 +198,27 @@
 }
 
 .status-pill:connected {
-    -fx-background-color: rgba(34, 197, 94, 0.15);
-    -fx-border-color: rgba(34, 197, 94, 0.4);
+    -fx-background-color: #052e16;
+    -fx-border-color: #166534;
     -fx-text-fill: #86efac;
+}
+
+.conn-banner {
+    -fx-padding: 8 16;
+    -fx-alignment: center;
+    -fx-background-color: #1e293b;
+    -fx-border-color: #334155;
+    -fx-border-width: 0 0 1 0;
+    -fx-text-fill: #cbd5e1;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+.conn-banner:lost {
+    -fx-background-color: rgba(220, 38, 38, 0.15);
+    -fx-border-color: rgba(239, 68, 68, 0.4);
+    -fx-text-fill: #fca5a5;
+    -fx-font-size: 20px;
 }
 
 .tab-scroll,
@@ -218,26 +242,32 @@
 
 /* ---- Cards, tiles and panels ---- */
 
-/* Card fill, then a soft spotlight in the middle, like light falling on the tile. */
+/* Card fill #1a2438, with a faint sky glow toward the edges (JavaFX has no inset shadow). */
 .card {
     -fx-background-color:
-        #1e293b,
-        radial-gradient(center 50% 50%, radius 60%, rgba(75, 85, 99, 0.25) 0%, rgba(55, 65, 81, 0.35) 25%, rgba(31, 41, 55, 0) 100%);
-    -fx-background-radius: 8;
-    -fx-border-color: rgba(148, 163, 184, 0.2);
-    -fx-border-radius: 8;
+        #1a2438,
+        radial-gradient(center 50% 50%, radius 75%, rgba(56, 189, 248, 0) 55%, rgba(56, 189, 248, 0.1) 100%);
+    -fx-background-radius: 10;
+    -fx-border-color: #334155;
+    -fx-border-radius: 10;
+}
+
+/* Edit mode (TabPage sets :editing on its tiles): a dashed sky outline. */
+.card:editing {
+    -fx-border-color: rgba(56, 189, 248, 0.7);
+    -fx-border-style: segments(4, 3);
 }
 
 .card-title {
-    -fx-text-fill: #f8fafc;
+    -fx-text-fill: #e2e8f0;
     -fx-font-size: 14px;
     -fx-font-weight: bold;
 }
 
 .card-value {
     -fx-font-family: "Consolas";
-    -fx-text-fill: #e2e8f0;
-    -fx-font-size: 14px;
+    -fx-text-fill: #94a3b8;
+    -fx-font-size: 13px;
 }
 
 .panel-title {
@@ -348,6 +378,11 @@
 }
 
 .list-cell:filled:selected {
+    -fx-background-color: #0c4a6e;
+}
+
+.combo-box-popup .list-cell:filled:hover,
+.combo-box-popup .list-cell:filled:selected {
     -fx-background-color: #075985;
 }
 
@@ -651,11 +686,13 @@
 /* ---- Pre-match check tile: the READY / CHECK / NOT READY verdict ---- */
 
 .verdict {
-    -fx-padding: 8 16;
+    -fx-padding: 0 16;
+    -fx-min-height: 54;
+    -fx-alignment: center;
     -fx-background-radius: 999;
     -fx-border-radius: 999;
-    -fx-font-size: 22px;
-    -fx-font-weight: 900;
+    -fx-font-size: 26px;
+    -fx-font-weight: 800;
 }
 
 .verdict-ready {
@@ -736,4 +773,132 @@
 
 .replay-bar .nav-button .icon {
     -fx-stroke: #f8fafc;
+}
+
+.replay-bar .button,
+.replay-bar .toggle-button {
+    -fx-background-color: #1e293b;
+    -fx-background-radius: 4;
+    -fx-border-color: #334155;
+    -fx-border-radius: 4;
+    -fx-padding: 5 10;
+}
+
+/* ---- Match timer: mode pill and the FMS note ---- */
+
+.phase {
+    -fx-background-color: #334155;
+    -fx-background-radius: 999;
+    -fx-text-fill: #f8fafc;
+    -fx-font-size: 14px;
+    -fx-font-weight: 800;
+    -fx-padding: 5 14;
+}
+
+.phase-auto {
+    -fx-background-color: #a16207;
+}
+
+.phase-teleop {
+    -fx-background-color: #166534;
+}
+
+.timer-note {
+    -fx-text-fill: #fca5a5;
+    -fx-font-weight: 600;
+}
+
+/* ---- Keyboard focus rings (the theme hides the default one). Sizes are fixed or padding-compensated so focus never shifts layout. ---- */
+.nav-button:focused,
+.switch:focused,
+.tile-control:focused,
+.notification-close:focused {
+    -fx-border-color: #38bdf8;
+    -fx-border-width: 2;
+    -fx-border-radius: 8;
+}
+
+.side-tab:focused {
+    -fx-border-color: #38bdf8;
+    -fx-border-width: 2;
+    -fx-border-radius: 6;
+    -fx-padding: 4 12;
+}
+
+/* Notification close: a 24px target with a stroked x icon. */
+.notification-close {
+    -fx-min-width: 24;
+    -fx-pref-width: 24;
+    -fx-min-height: 24;
+    -fx-pref-height: 24;
+    -fx-padding: 0;
+    -fx-background-radius: 6;
+}
+
+.notification-close .icon {
+    -fx-stroke: #64748b;
+}
+
+.notification-close:hover .icon {
+    -fx-stroke: #f8fafc;
+}
+
+/* ---- High contrast (Settings): bigger, brighter, solid. Colours set from Java stay as they are. ---- */
+
+.high-contrast .muted,
+.high-contrast .card-value,
+.high-contrast .list-cell .cell-detail,
+.high-contrast .axis {
+    -fx-text-fill: #f1f5f9;
+    -fx-tick-label-fill: #f1f5f9;
+}
+
+.high-contrast .card-title {
+    -fx-font-size: 16px;
+}
+
+.high-contrast .card {
+    -fx-border-color: #64748b;
+    -fx-border-width: 2;
+    -fx-border-insets: -1; /* the extra pixel grows outward: no layout shift */
+}
+
+.high-contrast .card:editing {
+    -fx-border-color: #38bdf8;
+    -fx-border-style: segments(4, 3);
+}
+
+.high-contrast .badge,
+.high-contrast .phase {
+    -fx-background-color: #1d4ed8;
+    -fx-border-color: transparent;
+    -fx-text-fill: white;
+}
+
+.high-contrast .status-pill {
+    -fx-background-color: #b91c1c; /* disconnected */
+    -fx-border-color: transparent;
+    -fx-text-fill: white;
+}
+.high-contrast .status-pill:connected { -fx-background-color: #15803d; }
+.high-contrast .status-pill:replay { -fx-background-color: #b45309; }
+.high-contrast .phase-auto { -fx-background-color: #b45309; }
+.high-contrast .phase-teleop { -fx-background-color: #15803d; }
+
+.high-contrast .verdict {
+    -fx-border-color: transparent;
+    -fx-text-fill: white;
+}
+
+.high-contrast .verdict-ready { -fx-background-color: #15803d; }
+.high-contrast .verdict-check { -fx-background-color: #b45309; }
+.high-contrast .verdict-notready { -fx-background-color: #b91c1c; }
+
+.high-contrast .chart-horizontal-grid-lines {
+    -fx-stroke: rgba(226, 232, 240, 0.45);
+}
+
+.high-contrast .chart-series-line {
+    -fx-stroke: #ffffff;
+    -fx-stroke-width: 2.5;
 }

@@ -14,7 +14,11 @@ irm https://github.com/8866CJ/EmberFX/releases/latest/download/install.ps1 | iex
 
 Both include Java and need no admin rights. Running either again updates the dashboard. Your settings are kept.
 
-No install: `EmberFX-Portable.zip` from the same release runs from any folder.
+No install: `EmberFX-Portable.zip` from the same release runs from any folder. It is portable only for the program: settings, layouts and logs still live in `%USERPROFILE%\.emberfx`, not next to the exe.
+
+**Windows SmartScreen:** the app isn't code-signed, so Windows may show "Windows protected your PC". Click **More info**, then **Run anyway**. If school or team IT blocks that, unzip the portable zip into a folder you are allowed to run programs from.
+
+Other operating systems: run from source only (`gradlew runJavaFX`), untested.
 
 **Coming from FRC Dashboard 1.0.x?** EmberFX is the same app, renamed. Installing it upgrades in place and moves your settings, layouts and logs over. Afterwards, run **Menu > Use as Driver Station dashboard** again, because the program file has a new name.
 
@@ -29,3 +33,7 @@ No install: `EmberFX-Portable.zip` from the same release runs from any folder.
 
 - [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md): every feature, the files it uses, building, and a tour of the code.
 - [MODULES.md](MODULES.md): write your own tile types or tabs as a plugin jar.
+
+## License
+
+EmberFX is licensed under the GNU General Public License v3 (see [LICENSE](LICENSE)). [WPILib-License.md](WPILib-License.md) is the WPILib BSD license, which covers the WPILib libraries bundled in the app. Other bundled components and their licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The installer and portable zip include all of these files.

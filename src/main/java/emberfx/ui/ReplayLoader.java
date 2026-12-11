@@ -60,7 +60,7 @@ final class ReplayLoader {
             + "Installing AdvantageScope or Phoenix Tuner X provides it. Pick owlet.exe now?")) return List.of();
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Pick owlet.exe");
-        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("owlet", "owlet*.exe"));
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("owlet", "owlet*"));
         File exe = chooser.showOpenDialog(owner);
         if (exe == null) return List.of();
         Config.root().put("owletPath", exe.getAbsolutePath());
@@ -104,11 +104,13 @@ final class ReplayLoader {
                 });
             } catch (InterruptedException e) {
                 LOG.log(System.Logger.Level.INFO, "Opening logs was cancelled");
-            } catch (Exception e) { // shown to the user, not dropped
+            } catch (Throwable e) { // shown to the user, not dropped; Throwable so an OutOfMemoryError can't leave the dialog stuck
                 LOG.log(System.Logger.Level.WARNING, "Couldn't open logs " + files, e);
                 Platform.runLater(() -> {
                     d.close();
-                    Forms.error("Couldn't open the logs: " + e.getMessage());
+                    Forms.error(e instanceof OutOfMemoryError
+                        ? "The log is too large to load (out of memory). Try a shorter log, or one file at a time."
+                        : "Couldn't open the logs: " + e.getMessage());
                 });
             }
         }, "replay-loader");

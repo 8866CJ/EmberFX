@@ -33,4 +33,12 @@ class NotificationsTest {
         assertThrows(IOException.class, () -> Notifications.parse("[1,2]"));
         assertThrows(IOException.class, () -> Notifications.parse("not json"));
     }
+
+    @Test
+    void errorsLingerAndSurviveEviction() throws IOException {
+        assertEquals(10_000, Notifications.parse("{\"level\":\"ERROR\",\"title\":\"x\"}").displayMillis());
+        assertEquals(2000, Notifications.parse("{\"level\":\"ERROR\",\"displayTime\":2000}").displayMillis());
+        assertEquals(1, Notifications.evictIndex(java.util.List.of("ERROR", "INFO", "WARNING")));
+        assertEquals(0, Notifications.evictIndex(java.util.List.of("ERROR", "ERROR")));
+    }
 }

@@ -25,7 +25,7 @@ public final class TopicBrowser {
 
     /** The picked topic, {@link #TYPE_IT} for "Type a topic...", or empty when cancelled. */
     public static Optional<FoundTopic> pick() {
-        List<FoundTopic> topics = Topics.all();
+        List<FoundTopic> topics = Topics.allCached(); // FX thread: never waits for a scan
         TopicList list = new TopicList(false);
         list.setTopics(topics);
         list.listView().setPrefSize(640, 420);

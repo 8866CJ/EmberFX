@@ -1,9 +1,11 @@
 package emberfx.ui;
 
+import emberfx.config.Config;
 import emberfx.tiles.TileType;
 import emberfx.tiles.TileTypes;
 import emberfx.topics.FoundTopic;
 import emberfx.topics.Topics;
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -12,6 +14,7 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCode;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -30,6 +33,7 @@ final class SidePanel extends BorderPane {
 
     private final TopicList topicList = new TopicList(true);
     private final Label summary = Style.styled(new Label(), "muted");
+    private int scans; // FX thread only
     private final ToggleButton topicsTab = tab("Topics");
 
     SidePanel(Consumer<TileType> addTile, Consumer<FoundTopic> addTopic) {
@@ -64,10 +68,24 @@ final class SidePanel extends BorderPane {
     /** The tile type being dragged from the Tiles list, or null. */
     static TileType dragged() { return dragged; }
 
+    /** Live topics show at once; the project scan runs in the background and adds its topics when done. */
     void refresh() {
-        var topics = Topics.all();
-        topicList.setTopics(topics);
-        summary.setText(TopicBrowser.summary(topics));
+        int mine = ++scans; // a newer refresh makes older scans drop their results
+        var live = Topics.live();
+        topicList.setTopics(live);
+        summary.setText(TopicBrowser.summary(live));
+        if (Config.robotProject().isEmpty()) return;
+        summary.setText(summary.getText() + " Scanning the project...");
+        Thread t = new Thread(() -> {
+            var all = Topics.all(); // never throws; a failed scan just adds nothing
+            Platform.runLater(() -> {
+                if (mine != scans) return;
+                topicList.setTopics(all);
+                summary.setText(TopicBrowser.summary(all));
+            });
+        }, "topic-scan");
+        t.setDaemon(true);
+        t.start();
     }
 
     private static ListView<TileType> gallery(Consumer<TileType> addTile) {
@@ -106,6 +124,10 @@ final class SidePanel extends BorderPane {
         list.setOnMouseClicked(e -> {
             TileType t = list.getSelectionModel().getSelectedItem();
             if (e.getClickCount() == 2 && t != null) addTile.accept(t);
+        });
+        list.setOnKeyPressed(e -> {
+            TileType t = list.getSelectionModel().getSelectedItem();
+            if (e.getCode() == KeyCode.ENTER && t != null) addTile.accept(t);
         });
         VBox.setVgrow(list, Priority.ALWAYS);
         return list;

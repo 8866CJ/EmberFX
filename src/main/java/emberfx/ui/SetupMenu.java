@@ -5,6 +5,7 @@ import emberfx.DashModule;
 import emberfx.ModuleContext;
 import emberfx.NT;
 import emberfx.Setting;
+import emberfx.app.MainApp;
 import emberfx.app.SessionLog;
 import emberfx.config.Config;
 import emberfx.config.Layouts;
@@ -103,11 +104,15 @@ final class SetupMenu {
         Config.root().put("robotProject", dir.getAbsolutePath());
         Config.save();
         Topics.rescanProject();
-        int found = Topics.fromProject().size();
-        Forms.info(found == 0
-            ? "Linked, but no topics were found in the code. Topic names must be written as text in quotes, "
-                + "e.g. SmartDashboard.putNumber(\"Speed\", speed)."
-            : "Linked. Found " + found + " topics in your code. They show up in the topic browser when you add a tile.");
+        Thread t = new Thread(() -> { // the scan can be slow: not on the FX thread
+            int found = Topics.fromProject().size();
+            Platform.runLater(() -> Forms.info(found == 0
+                ? "Linked, but no topics were found in the code. Topic names must be written as text in quotes, "
+                    + "e.g. SmartDashboard.putNumber(\"Speed\", speed)."
+                : "Linked. Found " + found + " topics in your code. They show up in the topic browser when you add a tile."));
+        }, "topic-scan");
+        t.setDaemon(true);
+        t.start();
     }
 
     // ---- layouts ----
@@ -179,10 +184,12 @@ final class SetupMenu {
         List<String> values = new ArrayList<>(List.of(Integer.toString(Config.team()), Config.title(),
             Integer.toString(Config.gridSize()), Config.robotProject()));
         for (DashModule m : modules) values.add(Boolean.toString(DashboardView.isEnabled(m)));
-        String header = "Team number sets the robot address (10.TE.AM.2) and log file names.\n"
+        values.add(Config.root().path("highContrast").asText("false"));
+        String header = "EmberFX " + version() + "\n"
+            + "Team number finds the robot (10.TE.AM.2, USB, roboRIO-TEAM-FRC.local) and names log files. It applies right away.\n"
             + (modules.isEmpty() ? "No team modules installed. Put module jars in " + Config.DIR.resolve("modules") + "."
                 : "Tick the team modules to use.")
-            + "\nTeam, title and modules apply when you reopen the dashboard.";
+            + "\nTitle and modules apply when you reopen the dashboard.";
 
         int team, grid;
         while (true) { // a typo reopens the form with everything as typed, not from scratch
@@ -194,6 +201,7 @@ final class SetupMenu {
             for (int i = 0; i < modules.size(); i++) {
                 fields.add(Forms.check("Module: " + modules.get(i).name(), Boolean.parseBoolean(values.get(4 + i))));
             }
+            fields.add(Forms.check("High contrast", Boolean.parseBoolean(values.get(4 + modules.size()))));
             var result = Forms.show("Settings", header, fields);
             if (result.isEmpty()) return;
             values = new ArrayList<>(result.get());
@@ -212,8 +220,17 @@ final class SetupMenu {
         for (int i = 0; i < modules.size(); i++) {
             Config.module(modules.get(i).id()).put("enabled", Boolean.parseBoolean(values.get(4 + i)));
         }
+        Config.root().put("highContrast", Boolean.parseBoolean(values.get(4 + modules.size())));
         Config.save();
+        dashboard.applyContrast();
         dashboard.refreshTabs(); // the grid dots follow the new grid size now
+        dashboard.teamChanged();
+    }
+
+    /** The version in the jar's manifest, or "dev" when run from source. */
+    static String version() {
+        String v = MainApp.class.getPackage().getImplementationVersion();
+        return v == null ? "dev" : v;
     }
 
     private void showModuleSettings(DashModule module) {
@@ -301,7 +318,7 @@ final class SetupMenu {
             return;
         }
         try {
-            new ProcessBuilder("explorer.exe", newest.toString()).start(); // opens it with its usual program
+            open(newest); // with its usual program
         } catch (IOException e) {
             Forms.error("Couldn't open " + newest + ": " + e.getMessage());
         }
@@ -321,10 +338,23 @@ final class SetupMenu {
         t.start();
     }
 
+    /** Open a file or folder: explorer on Windows, the desktop's default program elsewhere. */
+    private static void open(Path path) throws IOException {
+        if (System.getProperty("os.name", "").startsWith("Windows")) {
+            new ProcessBuilder("explorer.exe", path.toString()).start();
+        } else {
+            try {
+                java.awt.Desktop.getDesktop().open(path.toFile());
+            } catch (LinkageError | UnsupportedOperationException e) { // no java.desktop in the runtime, or no desktop
+                throw new IOException("this system can't open files from here", e);
+            }
+        }
+    }
+
     private static void openFolder(Path dir) {
         try {
             Files.createDirectories(dir);
-            new ProcessBuilder("explorer.exe", dir.toString()).start();
+            open(dir);
         } catch (IOException e) {
             LOG.log(System.Logger.Level.WARNING, "Couldn't open " + dir, e);
         }

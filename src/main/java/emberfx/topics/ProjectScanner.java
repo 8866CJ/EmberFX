@@ -1,9 +1,11 @@
 package emberfx.topics;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,7 +13,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * Finds topic names in a team's robot code, so tiles can be set up before the robot is on.
@@ -34,20 +35,37 @@ public final class ProjectScanner {
 
     private ProjectScanner() {}
 
+    /** Most files looked at; a folder with more (a linked home or drive root) stops there. */
+    private static final int MAX_FILES = 200_000; // ponytail: a plain cap, a time budget if this is still slow
+
     /** Every topic found under the project folder, one entry per path. */
     public static List<FoundTopic> scan(Path project) throws IOException {
         Map<String, FoundTopic> found = new LinkedHashMap<>();
-        try (Stream<Path> files = Files.walk(project)) {
-            for (Path file : files.filter(p -> isSource(project.relativize(p))).toList()) scanFile(file, found);
-        } catch (UncheckedIOException e) {
-            throw e.getCause();
-        }
+        Files.walkFileTree(project, new SimpleFileVisitor<>() {
+            int seen;
+
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                // relative to the project, so a project inside e.g. C:\\build\\Robot is still scanned
+                return !dir.equals(project) && SKIP_DIRS.contains(String.valueOf(dir.getFileName()))
+                    ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                if (isSource(file)) scanFile(file, found);
+                return ++seen < MAX_FILES ? FileVisitResult.CONTINUE : FileVisitResult.TERMINATE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(Path file, IOException e) {
+                return FileVisitResult.CONTINUE; // unreadable folder or file: skip it
+            }
+        });
         return new ArrayList<>(found.values());
     }
 
-    /** @param p relative to the project, so a project inside e.g. C:\\build\\Robot is still scanned */
     private static boolean isSource(Path p) {
-        for (Path part : p) if (SKIP_DIRS.contains(part.toString())) return false;
         String name = String.valueOf(p.getFileName());
         return name.endsWith(".java") || name.endsWith(".kt");
     }

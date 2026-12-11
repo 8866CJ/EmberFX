@@ -35,8 +35,19 @@ public final class NT {
     /** Connect to a robot or simulator at this address, dropping any current connection. */
     public static void startClient(String server) {
         INSTANCE.stopClient();
-        INSTANCE.setServer(server);
+        INSTANCE.setServer(server); // no stopDSClient: stopClient drops the client and its DS client with it
         INSTANCE.startClient4(CLIENT_NAME);
+    }
+
+    /**
+     * Connect to a team's robot: tries 10.TE.AM.2, USB (172.22.11.2) and mDNS (roboRIO-TEAM-FRC.local),
+     * and uses the address the Driver Station reports when it's running.
+     */
+    public static void startClientTeam(int team) {
+        INSTANCE.stopClient();
+        INSTANCE.setServerTeam(team);
+        INSTANCE.startClient4(CLIENT_NAME);
+        INSTANCE.startDSClient(); // only acts on an existing client, so after startClient4
     }
 
     public static void stopClient() {

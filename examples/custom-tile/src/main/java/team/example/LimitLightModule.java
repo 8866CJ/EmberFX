@@ -21,6 +21,8 @@ import java.util.Set;
 public final class LimitLightModule implements DashModule {
     @Override public String id() { return "limit-light"; }
 
+    @Override public int apiVersion() { return DashModule.API_VERSION; } // recorded at build time
+
     @Override public String name() { return "Limit light tile (example)"; }
 
     @Override

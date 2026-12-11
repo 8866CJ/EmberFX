@@ -15,6 +15,7 @@ import javafx.scene.shape.SVGPath;
 import javafx.util.Duration;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -29,12 +30,14 @@ final class Notifications extends VBox {
     /** The topic ElasticLib publishes notifications to. */
     static final String TOPIC = "/Elastic/RobotNotifications";
     private static final int MAX_SHOWN = 4;
+    private static final long ERROR_MILLIS = 10_000; // errors linger when the robot sends no display time
     private static final double DEFAULT_WIDTH = 340;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final System.Logger LOG = System.getLogger(Notifications.class.getName());
 
     private static final String ERROR_ICON = "M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18zM9 9l6 6M15 9l-6 6",
         WARNING_ICON = "M12 3.5L22 20H2zM12 10v4M12 17h.01",
+        CLOSE_ICON = "M6 6l12 12M18 6L6 18",
         INFO_ICON = "M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18zM12 11v5M12 8h.01";
 
     /** One parsed notification. */
@@ -72,25 +75,36 @@ final class Notifications extends VBox {
         description.setWrapText(true);
         description.setManaged(!m.description().isEmpty());
         description.setVisible(!m.description().isEmpty());
-        Button close = new Button("x");
+        Button close = new Button();
+        close.setGraphic(Style.icon(CLOSE_ICON));
+        close.setAccessibleText("Close notification");
         close.getStyleClass().setAll("notification-close");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox top = new HBox(8, icon, title, spacer, close);
         top.setAlignment(Pos.TOP_LEFT);
         VBox toast = Style.styled(new VBox(4, top, description), "notification");
+        toast.setUserData(m.level());
         toast.setPrefWidth(m.width());
         toast.setMaxWidth(m.width());
         description.setPadding(new Insets(0, 0, 0, 26)); // line up with the title, past the icon
 
         close.setOnAction(e -> getChildren().remove(toast));
         getChildren().add(toast);
-        if (getChildren().size() > MAX_SHOWN) getChildren().remove(0);
+        if (getChildren().size() > MAX_SHOWN)
+            getChildren().remove(evictIndex(getChildren().stream().map(t -> (String) t.getUserData()).toList()));
         if (m.displayMillis() > 0) {
             PauseTransition timer = new PauseTransition(Duration.millis(m.displayMillis()));
             timer.setOnFinished(e -> getChildren().remove(toast));
             timer.play();
         }
+    }
+
+    /** Which toast to drop when over the cap: the oldest that isn't an ERROR, else the oldest. */
+    static int evictIndex(List<String> levels) {
+        int i = 0;
+        while (i < levels.size() && levels.get(i).equals("ERROR")) i++;
+        return i < levels.size() ? i : 0;
     }
 
     /** Elastic's JSON, with its defaults for missing fields. */
@@ -99,8 +113,8 @@ final class Notifications extends VBox {
         if (n == null || !n.isObject()) throw new IOException("not a JSON object");
         String level = n.path("level").asText("INFO").toUpperCase(Locale.ROOT);
         double width = n.path("width").asDouble(-1);
-        return new Message(level.equals("ERROR") || level.equals("WARNING") ? level : "INFO",
-            n.path("title").asText(""), n.path("description").asText(""),
-            n.path("displayTime").asLong(3000), width > 0 ? width : DEFAULT_WIDTH);
+        level = level.equals("ERROR") || level.equals("WARNING") ? level : "INFO";
+        return new Message(level, n.path("title").asText(""), n.path("description").asText(""),
+            n.path("displayTime").asLong(level.equals("ERROR") ? ERROR_MILLIS : 3000), width > 0 ? width : DEFAULT_WIDTH);
     }
 }

@@ -26,4 +26,24 @@ class DashboardViewTest {
         assertEquals(-1, DashboardView.tabIndex("5", names));
         assertEquals(-1, DashboardView.tabIndex("Endgame", names));
     }
+
+    @Test
+    void switchesTabOnlyOnAModeChange() {
+        var when = java.util.List.of("", "auto", "teleop", "teleop");
+        assertEquals(1, DashboardView.autoSwitch("disabled", "auto", when, false));
+        assertEquals(2, DashboardView.autoSwitch("auto", "teleop", when, false)); // the first match wins
+        assertEquals(-1, DashboardView.autoSwitch("teleop", "disabled", when, false)); // none set to disabled
+        assertEquals(-1, DashboardView.autoSwitch(null, "auto", when, false));  // first reading is not a change
+        assertEquals(-1, DashboardView.autoSwitch("auto", "auto", when, false)); // so a manual choice sticks
+        assertEquals(-1, DashboardView.autoSwitch("disabled", "auto", when, true)); // never while editing
+    }
+
+    @Test
+    void robotModeFromControlBits() {
+        assertEquals("disabled", DashboardView.robotMode(0));
+        assertEquals("disabled", DashboardView.robotMode(1 | 8));
+        assertEquals("auto", DashboardView.robotMode(1 | 2));
+        assertEquals("teleop", DashboardView.robotMode(1));
+        assertEquals(null, DashboardView.robotMode(1 | 4));
+    }
 }

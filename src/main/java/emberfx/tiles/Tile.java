@@ -62,6 +62,9 @@ public abstract class Tile extends BorderPane {
         return sum;
     }
 
+    /** True until the topic has a value, so a tile can show "no data" instead of a made-up default. */
+    protected static boolean noData(Subscriber sub) { return !sub.exists(); }
+
     /** Remember a subscriber or publisher so it's closed with the tile. Returns it for chaining. */
     protected <T extends AutoCloseable> T track(T handle) {
         handles.add(handle);
@@ -82,9 +85,18 @@ public abstract class Tile extends BorderPane {
 
     /** Shown in place of a tile whose type no longer exists (e.g. a team module was removed). Keeps its config. */
     static Tile missing(TileConfig config, String typeId) {
+        return notice(config, "Unknown tile type \"" + typeId + "\".\nIs its module installed?");
+    }
+
+    /** Shown in place of a tile whose constructor failed (e.g. a module built for an older version). Keeps its config. */
+    static Tile failed(TileConfig config, Throwable error) {
+        return notice(config, "This tile couldn't start:\n" + error);
+    }
+
+    private static Tile notice(TileConfig config, String text) {
         return new Tile(config) {
             {
-                Label l = new Label("Unknown tile type \"" + typeId + "\".\nIs its module installed?");
+                Label l = new Label(text);
                 l.setWrapText(true);
                 l.getStyleClass().add("warning-text");
                 setCenter(l);

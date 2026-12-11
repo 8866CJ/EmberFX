@@ -2,7 +2,10 @@ package emberfx.replay;
 
 import edu.wpi.first.networktables.GenericPublisher;
 import edu.wpi.first.networktables.NetworkTableInstance;
+import emberfx.NT;
+import emberfx.structs.StructRegistry;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 /**
@@ -15,9 +18,9 @@ import java.util.Arrays;
  * an update at the moment it is replayed, not the original log time (log time is FPGA time, which
  * means nothing to the local instance).
  *
- * <p>The log's schemas are registered with addSchema in the constructor, so struct tiles decode.
- * NetworkTables has no way to remove those, so they stay after {@link #close()}; registering the
- * same name again is ignored.
+ * <p>The log's struct schemas go straight into the local {@link StructRegistry}, so struct tiles decode
+ * without publishing /.schema topics on the live instance (those can't be removed, and would reach the
+ * robot after the replay).
  *
  * <p>Not thread-safe: call seek and close from one thread (the FX thread).
  */
@@ -31,12 +34,17 @@ public final class Replayer implements AutoCloseable {
     private final GenericPublisher[] pubs;
 
     public Replayer(LogIndex index, NetworkTableInstance inst) {
+        this(index, inst, NT.structs());
+    }
+
+    public Replayer(LogIndex index, NetworkTableInstance inst, StructRegistry structs) {
         this.cols = index.columns;
         this.inst = inst;
         shown = new int[cols.length];
         Arrays.fill(shown, -1);
         pubs = new GenericPublisher[cols.length];
-        for (LogIndex.Schema s : index.schemas) inst.addSchema(s.name(), s.type(), s.data());
+        for (LogIndex.Schema s : index.schemas)
+            if (s.name().startsWith("struct:")) structs.addSchema(s.name().substring(7), new String(s.data(), StandardCharsets.UTF_8));
     }
 
     /** Make every topic hold its value as of this time. Cheap when called every frame moving forward; also handles jumps backward. */

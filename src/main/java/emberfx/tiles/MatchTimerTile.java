@@ -28,11 +28,11 @@ public final class MatchTimerTile extends Tile {
     private final BooleanSubscriber red;
     private final StringSubscriber gameData;
     private final Label clock = new Label("--:--");
-    private final Label mode = Style.styled(new Label(), "muted");
+    private final Label mode = Style.styled(new Label(), "phase");
     private final Label alliance = Style.styled(new Label(), "badge");
     private final Label match = Style.styled(new Label(), "muted");
-    private final Label game = new Label();
-    private final String clockStyle;
+    private final Label game = Style.styled(new Label(), "timer-note");
+    private final double fontSize;
     private final HBox info; // mode, alliance, match, game data: shown only when the robot publishes them
 
     public MatchTimerTile(TileConfig config) {
@@ -46,8 +46,7 @@ public final class MatchTimerTile extends Tile {
         red = track(NT.subBool(fms + "/IsRedAlliance", false));
         gameData = track(NT.instance().getStringTopic(fms + "/GameSpecificMessage").subscribe(""));
 
-        clockStyle = "-fx-font-family: Consolas; -fx-font-weight: bold; -fx-font-size: "
-            + Math.max(12, config.optionDouble("fontSize")) + "px; -fx-text-fill: ";
+        fontSize = Math.max(12, config.optionDouble("fontSize"));
         info = new HBox(8, mode, alliance, match, game);
         info.setAlignment(Pos.CENTER);
         VBox box = new VBox(4, clock, info);
@@ -55,16 +54,26 @@ public final class MatchTimerTile extends Tile {
         setCenter(box);
     }
 
+    private String shownPhase;
+
     @Override
     public void update() {
         double t = time.get();
         clock.setText(clock(t));
         double caution = config.optionDouble("caution"), danger = config.optionDouble("danger");
-        clock.setStyle(clockStyle + (t >= 0 && t <= danger ? DANGER : t >= 0 && t <= caution ? CAUTION : NORMAL) + ";");
+        double size = Math.min(fontSize, Math.max(12, getHeight() * 0.45)); // shrinks to fit a small tile
+        clock.setStyle("-fx-font-family: Consolas; -fx-font-weight: bold; -fx-font-size: " + size + "px; -fx-text-fill: " + (t >= 0 && t <= danger ? DANGER : t >= 0 && t <= caution ? CAUTION : NORMAL) + ";");
 
         info.setVisible(control.exists());
         int bits = (int) control.get();
-        mode.setText(mode(bits));
+        String phase = mode(bits);
+        mode.setText(phase.toUpperCase(java.util.Locale.ROOT));
+        if (!phase.equals(shownPhase)) { // restyle only on a change: it reapplies CSS
+            shownPhase = phase;
+            mode.getStyleClass().removeAll("phase-auto", "phase-teleop");
+            if (phase.equals("Auto")) mode.getStyleClass().add("phase-auto");
+            else if (phase.equals("Teleop")) mode.getStyleClass().add("phase-teleop");
+        }
         boolean onRed = red.get();
         alliance.setText((onRed ? "Red " : "Blue ") + station.get());
         alliance.setStyle("-fx-text-fill: " + (onRed ? "#fca5a5" : "#93c5fd") + "; -fx-border-color: " + (onRed ? "#dc2626" : "#2563eb") + ";");

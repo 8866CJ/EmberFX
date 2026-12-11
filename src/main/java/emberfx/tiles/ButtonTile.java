@@ -25,9 +25,11 @@ public final class ButtonTile extends Tile {
     private final Button button = new Button();
     private final StringSubscriber sendableType;
     private final BooleanSubscriber running;
-    // Created on first press, so nothing is sent until the driver uses it.
-    private final LazyPublisher<BooleanPublisher> pub =
-        track(new LazyPublisher<>(() -> NT.pubBool(isCommand() ? config.topic() + "/running" : config.topic())));
+    // Created on first press, so nothing is sent until the driver uses it. Two, because whether the topic
+    // is a Command is only known once its .type arrives, which may be after the first press.
+    private final LazyPublisher<BooleanPublisher> plainPub = track(new LazyPublisher<>(() -> NT.pubBool(config.topic())));
+    private final LazyPublisher<BooleanPublisher> commandPub = track(new LazyPublisher<>(() -> NT.pubBool(config.topic() + "/running")));
+    private LazyPublisher<BooleanPublisher> held; // the one HOLD sent true to, so release sends false to the same one
 
     public ButtonTile(TileConfig config) {
         super(config);
@@ -37,16 +39,27 @@ public final class ButtonTile extends Tile {
         button.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
         button.getStyleClass().add("tile-control");
         button.setMnemonicParsing(false);
-        button.setOnMousePressed(e -> {
-            if (e.getButton() != MouseButton.PRIMARY) return; // right-click is for the tile menu, not the robot
-            send(true);
-            if (!hold() && !isCommand()) {
+        // Pulse and command fire on release inside the button (or Space/Enter), so sliding off cancels. Right-click never arms a Button.
+        button.setOnAction(e -> {
+            if (hold()) return;
+            LazyPublisher<BooleanPublisher> target = target();
+            target.get().set(true);
+            if (target == plainPub) {
                 PauseTransition pulse = new PauseTransition(Duration.millis(200));
-                pulse.setOnFinished(f -> send(false));
+                pulse.setOnFinished(f -> target.get().set(false));
                 pulse.play();
             }
         });
-        button.setOnMouseReleased(e -> { if (e.getButton() == MouseButton.PRIMARY && hold()) send(false); });
+        button.setOnMousePressed(e -> {
+            if (e.getButton() != MouseButton.PRIMARY || !hold()) return; // right-click is for the tile menu, not the robot
+            held = target();
+            held.get().set(true);
+        });
+        button.setOnMouseReleased(e -> {
+            if (e.getButton() != MouseButton.PRIMARY || held == null) return;
+            held.get().set(false);
+            held = null;
+        });
         setCenter(button);
     }
 
@@ -54,9 +67,7 @@ public final class ButtonTile extends Tile {
 
     private boolean isCommand() { return "Command".equals(sendableType.get()); }
 
-    private void send(boolean value) {
-        pub.get().set(value);
-    }
+    private LazyPublisher<BooleanPublisher> target() { return isCommand() ? commandPub : plainPub; }
 
     @Override
     public void update() {

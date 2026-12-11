@@ -43,8 +43,20 @@ final class ModuleLoader {
                 problems.add("A module in " + MODULES_DIR + " couldn't load: " + e);
             }
         }
+        modules.removeIf(m -> {
+            String why = incompatible(m);
+            if (why != null) problems.add(why);
+            return why != null;
+        });
         removeDuplicateIds(modules, problems);
         return modules;
+    }
+
+    /** A problem message if the module needs a newer API than this app has, else null. */
+    static String incompatible(DashModule m) {
+        int v = m.apiVersion();
+        return v <= DashModule.API_VERSION ? null : "Module \"" + m.id() + "\" needs module API " + v
+            + " but this EmberFX has " + DashModule.API_VERSION + "; skipped. Update EmberFX.";
     }
 
     private static List<URL> findJars(List<String> problems) {

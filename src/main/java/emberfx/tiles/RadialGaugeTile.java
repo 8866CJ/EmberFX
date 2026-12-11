@@ -7,7 +7,6 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.ArcType;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.text.Font;
-import javafx.scene.text.FontWeight;
 import javafx.scene.text.TextAlignment;
 import javafx.geometry.VPos;
 
@@ -16,7 +15,7 @@ import javafx.geometry.VPos;
  * with labels on the major ticks and the value in the middle.
  */
 public final class RadialGaugeTile extends CanvasTile {
-    static final Color LIT = Color.web("#0ea5e9"), UNLIT = Color.web("#334155"), WARN = Color.web("#dc2626"),
+    static final Color LIT = Color.web("#38bdf8"), UNLIT = Color.web("#334155"), WARN = Color.web("#dc2626"),
         LABEL = Color.web("#94a3b8"), VALUE = Color.web("#f8fafc");
     private static final double START = 45, STOP = 315; // degrees clockwise from straight down; the gap is at the bottom
     private static final double STEP = 1.5, MAJOR = 67.5; // degrees between ticks, and between the 5 labelled ticks
@@ -73,7 +72,7 @@ public final class RadialGaugeTile extends CanvasTile {
         }
 
         g.setFill(VALUE);
-        g.setFont(Font.font(MONO, FontWeight.BOLD, Math.max(12, 24 * s)));
+        g.setFont(Font.font(MONO, Math.max(12, 20 * s)));
         g.fillText(TextTile.number(value, config.option("format")), cx, cy);
     }
 

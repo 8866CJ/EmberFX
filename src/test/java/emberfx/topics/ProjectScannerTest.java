@@ -68,4 +68,17 @@ class ProjectScannerTest {
         Files.writeString(source, "SmartDashboard.putNumber(\"Speed\", speed);");
         assertEquals(1, ProjectScanner.scan(dir.resolve("build/Robot2026")).size());
     }
+
+    @Test
+    void skippedFoldersAreNeverEntered(@TempDir Path dir) throws IOException {
+        Path ok = dir.resolve("src/Robot.java");
+        Path hidden = dir.resolve("node_modules/deep/Skipped.java");
+        Files.createDirectories(ok.getParent());
+        Files.createDirectories(hidden.getParent());
+        Files.writeString(ok, "SmartDashboard.putNumber(\"A\", 1);");
+        Files.writeString(hidden, "SmartDashboard.putNumber(\"B\", 1);");
+        var topics = ProjectScanner.scan(dir);
+        assertEquals(1, topics.size());
+        assertEquals("/SmartDashboard/A", topics.get(0).path());
+    }
 }

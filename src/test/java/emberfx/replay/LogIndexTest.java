@@ -213,13 +213,11 @@ class LogIndexTest {
         assertEquals(3, index.schemas().size());
 
         StructRegistry reg = new StructRegistry();
-        reg.listen(inst);
         RawSubscriber pose = inst.getRawTopic("/DriveState/Pose").subscribe("struct:Pose2d", new byte[0]);
-        try (Replayer r = new Replayer(index, inst)) {
+        try (Replayer r = new Replayer(index, inst, reg)) {
             r.seek(100);
             assertEquals("struct:Pose2d", inst.getTopic("/DriveState/Pose").getTypeString());
-            long deadline = System.currentTimeMillis() + 2000;
-            while (reg.size("Pose2d") < 0 && System.currentTimeMillis() < deadline) Thread.sleep(10);
+            assertFalse(inst.getTopic("/.schema/struct:Pose2d").exists(), "schemas stay out of NetworkTables");
             double[] xyDeg = Poses.pose2d(reg.decode("Pose2d", pose.get()));
             assertEquals(1.5, xyDeg[0], 1e-12);
             assertEquals(2.5, xyDeg[1], 1e-12);

@@ -4,7 +4,7 @@ A driver dashboard for any FRC team. It talks to the robot over NetworkTables 4,
 
 ## Install
 
-Run `EmberFX-Setup-<version>.exe`.
+Run the installer: `EmberFX-Setup.exe` from a GitHub release (a local build makes `build\installer\EmberFX-Setup-<version>.exe`).
 - It installs to `%LOCALAPPDATA%\Programs\EmberFX` without admin rights, or to Program Files if you choose "all users".
 - It adds Start menu and desktop shortcuts, and an uninstaller in Apps & Features.
 - Java is included.
@@ -12,7 +12,7 @@ Run `EmberFX-Setup-<version>.exe`.
 
 To make the Driver Station open it, close the DS and choose **Menu > Use as Driver Station dashboard**.
 
-No install: `EmberFX.zip` is the same app as a portable folder.
+No install: `EmberFX-Portable.zip` from a release is the same app as a portable folder (a local build makes `build\dist\EmberFX.zip`). Settings and logs still go to `%USERPROFILE%\.emberfx`.
 
 **From source:** `.\gradlew.bat runJavaFX`. This needs WPILib installed (the year in `build.gradle`).
 
@@ -140,6 +140,8 @@ While connected, the dashboard saves **everything** the robot publishes over Net
 `scripts\build-exe.bat` builds both:
 - `build\installer\EmberFX-Setup-<version>.exe`, the one-file installer
 - `build\dist\EmberFX.zip`, the portable folder
+
+The release workflow renames these to `EmberFX-Setup.exe` and `EmberFX-Portable.zip`, so release names have no version.
 
 Both include Java. Building needs WPILib (for the JDK and libraries), and the installer also needs [Inno Setup 6](https://jrsoftware.org/isinfo.php): `winget install JRSoftware.InnoSetup --scope user`.
 

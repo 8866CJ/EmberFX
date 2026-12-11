@@ -3,6 +3,7 @@ package emberfx.ui;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import edu.wpi.first.networktables.IntegerSubscriber;
 import edu.wpi.first.networktables.NetworkTablesJNI;
 import edu.wpi.first.networktables.PubSubOption;
 import edu.wpi.first.networktables.StringSubscriber;
@@ -13,22 +14,29 @@ import emberfx.NT;
 import emberfx.config.Config;
 import emberfx.replay.LogIndex;
 import emberfx.tiles.LazyPublisher;
+import emberfx.app.SessionLog;
 import emberfx.replay.Replayer;
 import javafx.animation.AnimationTimer;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.Parent;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBase;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.Separator;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
@@ -59,11 +67,15 @@ public final class DashboardView {
     /** The stylesheet for the dashboard's scene. */
     public static final String STYLESHEET =
         Objects.requireNonNull(DashboardView.class.getResource("dashboard.css"), "dashboard.css is missing").toExternalForm();
+    private static final PseudoClass LOST = PseudoClass.getPseudoClass("lost");
     private static final double DISCONNECTED_OPACITY = 0.6; // stale values are dimmed while disconnected
     private static final double SIDE_PANEL_SHARE = 0.24;    // starting width of the side panel, as a share of the window
     /** ElasticLib's Elastic.selectTab: a tab name, or a 0-based index as text. */
     static final String SELECTED_TAB_TOPIC = "/Elastic/SelectedTab";
     private static final long REQUEST_MAX_AGE_MICROS = 3_000_000;
+    private static final long WARN_MILLIS = 8000;
+    private static final double WARN_WIDTH = 380;
+    private static final System.Logger LOG = System.getLogger(DashboardView.class.getName());
 
     /** A tab added by a team module. It can't be renamed, deleted or hold tiles. */
     private record ModuleTab(String name, Parent content, Runnable update) {}
@@ -79,6 +91,7 @@ public final class DashboardView {
         type -> { TabPage p = selectedPage(); if (p != null) p.addNew(type, Double.NaN, Double.NaN); },
         topic -> { TabPage p = selectedPage(); if (p != null) p.addTopic(topic, Double.NaN, Double.NaN); });
     private final HeaderBar header = new HeaderBar(moduleHeaderItems);
+    private final Label banner = Style.styled(new Label(), "conn-banner");
     private final SetupMenu setupMenu;
     private final PauseTransition topicRefresh = new PauseTransition(Duration.seconds(1));
     // Elastic's robot-side API (ElasticLib), so robot code written for Elastic works here too.
@@ -88,11 +101,14 @@ public final class DashboardView {
     private final StringSubscriber robotSelectedTab = NT.instance().getStringTopic(SELECTED_TAB_TOPIC)
         .subscribe("", PubSubOption.keepDuplicates(true));
 
+    private final IntegerSubscriber robotControl = NT.instance().getIntegerTopic("/FMSInfo/FMSControlData").subscribe(0);
+    private String lastMode; // robot mode last frame; null until one has been seen since connecting
     private final List<TabPage> tabs = new ArrayList<>();
     private final List<ModuleTab> moduleTabs = new ArrayList<>();
     private final List<Runnable> moduleHeaderUpdates = new ArrayList<>();
     private final Set<Runnable> failedUpdates = new HashSet<>(); // module updates that threw; skipped from then on
     private Object selected; // the TabPage or ModuleTab showing
+    private boolean frameFailed; // the frame loop threw once; reported once, not every frame
     private Replayer replayer;  // non-null while a log is being replayed
     private ReplayBar replayBar;
 
@@ -101,13 +117,16 @@ public final class DashboardView {
      * @param problems collects module start-up failures, to show the user
      */
     public DashboardView(List<DashModule> modules, List<String> problems) {
-        for (JsonNode n : Config.tabs()) if (n instanceof ObjectNode o) tabs.add(new TabPage(o, this));
-        selected = tabs.get(0);
         setupMenu = new SetupMenu(this, modules);
-
-        startModules(modules, problems);
+        startModules(modules, problems); // before the tabs, so tiles of module types aren't "unknown"
+        loadTabs();
+        Config.setErrorHandler(this::warn);
         main.setLeft(rail);
-        main.setCenter(new BorderPane(split, header, null, null, null));
+        banner.setMaxWidth(Double.MAX_VALUE);
+        banner.managedProperty().bind(banner.visibleProperty());
+        banner.setVisible(false);
+        banner.setOnMouseClicked(e -> { if (header.noTeam()) setupMenu.showSettings(); });
+        main.setCenter(new BorderPane(split, new VBox(header, banner), null, null, null));
         StackPane.setAlignment(notifications, Pos.BOTTOM_RIGHT);
         SplitPane.setResizableWithParent(sidePanel, false); // window resizes go to the page, not the panel
         topicRefresh.setOnFinished(e -> sidePanel.refresh());
@@ -119,10 +138,17 @@ public final class DashboardView {
             if (replayer == null) pages.setOpacity(connected ? 1.0 : DISCONNECTED_OPACITY); // replay data is never stale
             if (!Config.locked()) topicRefresh.playFromStart(); // after the robot has announced its topics
         }));
+        applyContrast();
         startFrameLoop();
     }
 
     public Parent root() { return root; }
+
+    /** Settings > High contrast, applied to the dashboard window right away. */
+    void applyContrast() {
+        root.getStyleClass().remove("high-contrast");
+        if (Config.root().path("highContrast").asBoolean()) root.getStyleClass().add("high-contrast");
+    }
 
     /** 10.TE.AM.2, the roboRIO's address for a team number, or "" when no team is set. */
     public static String robotHost(int team) {
@@ -137,7 +163,7 @@ public final class DashboardView {
 
     public void addModuleTab(String name, Parent content, Runnable update) {
         moduleTabs.add(new ModuleTab(name, content, update));
-        refreshTabs();
+        if (selected != null) refreshTabs(); // not yet while the constructor is still starting modules
     }
 
     public void addHeader(Node node, Runnable update) {
@@ -155,18 +181,28 @@ public final class DashboardView {
     /** The user tab that's showing, or null when a module tab is. */
     TabPage selectedPage() { return selected instanceof TabPage p ? p : null; }
 
-    /** Show a warning without blocking; safe to call from the frame loop. */
+    /** Show a warning as a toast, never a window over the dashboard; safe to call from the frame loop. */
     void warn(String text) {
-        Platform.runLater(() -> new Alert(Alert.AlertType.WARNING, text).show());
+        Platform.runLater(() -> notifications.show(new Notifications.Message("WARNING", text, "", WARN_MILLIS, WARN_WIDTH)));
     }
 
     /** Throw away the tab pages and rebuild them from config.json, e.g. after loading a layout. */
     void reloadTabs() {
         tabs.forEach(TabPage::close);
         tabs.clear();
-        for (JsonNode n : Config.tabs()) if (n instanceof ObjectNode o) tabs.add(new TabPage(o, this));
-        selected = tabs.get(0);
+        loadTabs();
         refreshTabs();
+    }
+
+    /** A page per tab in config.json (a default one when it has none we can use), and the first one showing. */
+    private void loadTabs() {
+        for (JsonNode n : Config.tabs()) if (n instanceof ObjectNode o) tabs.add(new TabPage(o, this));
+        if (tabs.isEmpty()) {
+            ObjectNode json = Config.tabs().addObject().put("name", "Dashboard");
+            json.putArray("tiles");
+            tabs.add(new TabPage(json, this));
+        }
+        selected = tabs.get(0);
     }
 
     /** Rebuild the rail and show the selected page. Called after any tab or edit mode change. */
@@ -222,6 +258,7 @@ public final class DashboardView {
         for (int i = 0; i < tabs.size(); i++) {
             TabPage page = tabs.get(i);
             ToggleButton b = tabButton(String.valueOf(i + 1), page.name(), i, page);
+            b.setOnMouseClicked(e -> { if (e.getClickCount() == 2 && !Config.locked()) renameTab(page); });
             b.setOnContextMenuRequested(e -> {
                 if (!Config.locked()) tabMenu(page).show(b, e.getScreenX(), e.getScreenY());
             });
@@ -272,8 +309,7 @@ public final class DashboardView {
     }
 
     private void toggleEditing() {
-        Config.root().put("locked", !Config.locked());
-        Config.save();
+        Config.setLocked(!Config.locked());
         refreshTabs();
     }
 
@@ -286,6 +322,11 @@ public final class DashboardView {
                 return;
             }
             if (!e.isShortcutDown()) return;
+            if (e.getCode() == KeyCode.Z) {
+                TabPage page = selectedPage();
+                if (page != null && !Config.locked() && !(root.getScene().getFocusOwner() instanceof TextInputControl) && page.undo()) e.consume();
+                return;
+            }
             if (e.getCode() == KeyCode.E) {
                 toggleEditing();
                 e.consume();
@@ -308,15 +349,37 @@ public final class DashboardView {
         new AnimationTimer() {
             @Override
             public void handle(long now) {
-                header.update();
-                if (replayer != null) replayer.seek(replayBar.tick(now)); // before the tiles read their values
-                readRobotRequests();
-                if (selected instanceof TabPage page) page.update();
-                if (selected instanceof ModuleTab tab && tab.update() != null) runModuleUpdate(tab.update());
-                moduleHeaderUpdates.forEach(DashboardView.this::runModuleUpdate);
+                try {
+                    header.update();
+                    updateBanner();
+                    if (replayer != null) replayer.seek(replayBar.tick(now)); // before the tiles read their values
+                    readRobotRequests();
+                    switchOnModeChange();
+                    if (selected instanceof TabPage page) page.update();
+                    if (selected instanceof ModuleTab tab && tab.update() != null) runModuleUpdate(tab.update());
+                    moduleHeaderUpdates.forEach(DashboardView.this::runModuleUpdate);
+                } catch (Throwable t) { // an uncaught error here would repeat every frame
+                    if (frameFailed) return;
+                    frameFailed = true;
+                    LOG.log(System.Logger.Level.ERROR, "The frame loop failed", t);
+                    warn("The dashboard hit an error and may not update: " + t);
+                }
             }
         }.start();
     }
+
+    /** The bar over the page: why there's no robot data. Called every frame; also counts up the time since a drop. */
+    private void updateBanner() {
+        String text = header.bannerText();
+        banner.setVisible(text != null);
+        if (text == null) return;
+        banner.setText(text);
+        banner.pseudoClassStateChanged(LOST, header.connectionLost());
+        banner.setCursor(header.noTeam() ? Cursor.HAND : Cursor.DEFAULT);
+    }
+
+    /** Settings saved: a new team number reaches the robot picker without a restart. */
+    void teamChanged() { header.refreshTeam(); }
 
     // ---- replay ----
 
@@ -326,7 +389,8 @@ public final class DashboardView {
      */
     void startReplay(LogIndex index) {
         if (replayer != null) stopReplay();
-        NT.stopClient(); // also ends the session log: nothing is recorded while replaying
+        NT.stopClient();
+        SessionLog.endNow(); // the log would otherwise stay open for the rejoin window and record the replay
         replayer = new Replayer(index, NT.instance());
         replayBar = new ReplayBar(index, this::stopReplay);
         main.setBottom(replayBar);
@@ -345,6 +409,29 @@ public final class DashboardView {
         main.setBottom(null);
         pages.setOpacity(DISCONNECTED_OPACITY);
         header.setReplay(null); // reconnects to the robot picked in the toolbar
+    }
+
+    /** Show the first tab set to appear in the robot's new mode. A manual tab choice stays until the next mode change. */
+    private void switchOnModeChange() {
+        String now = replayer == null && robotControl.exists() ? robotMode((int) robotControl.get()) : null;
+        int i = autoSwitch(lastMode, now, tabs.stream().map(t -> t.json().path("showWhen").asText("")).toList(), !Config.locked());
+        lastMode = now;
+        if (i >= 0 && tabs.get(i) != selected) {
+            selected = tabs.get(i);
+            refreshTabs();
+        }
+    }
+
+    /** "auto", "teleop" or "disabled" from the FMSControlData bits (enabled 1, auto 2, test 4, e-stop 8); null for test. */
+    static String robotMode(int bits) {
+        if ((bits & 9) != 1) return "disabled";
+        return (bits & 2) != 0 ? "auto" : (bits & 4) != 0 ? null : "teleop";
+    }
+
+    /** The tab to show when the robot goes from mode prev to now: the first whose showWhen is now. -1 for none, at the first reading, or while editing. */
+    static int autoSwitch(String prev, String now, List<String> showWhen, boolean editing) {
+        if (editing || prev == null || now == null || prev.equals(now)) return -1;
+        return showWhen.indexOf(now);
     }
 
     /** Notifications and tab changes the robot code asked for since the last frame. */
@@ -389,7 +476,7 @@ public final class DashboardView {
         if (failedUpdates.contains(update)) return;
         try {
             update.run();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError | StackOverflowError e) {
             failedUpdates.add(update);
             warn("A module stopped updating: " + e);
         }
@@ -399,18 +486,42 @@ public final class DashboardView {
 
     private ContextMenu tabMenu(TabPage page) {
         int i = tabs.indexOf(page);
-        MenuItem rename = Forms.item("Rename...", () -> askTabName("Rename tab", page.name(), page).ifPresent(name -> {
-            page.rename(name);
+        MenuItem rename = Forms.item("Rename...", () -> renameTab(page));
+        CheckMenuItem fit = new CheckMenuItem("Fit to window");
+        fit.setSelected(page.fit());
+        fit.setOnAction(e -> {
+            page.setFit(fit.isSelected());
             Config.save();
-            refreshTabs();
-        }));
+        });
+        Menu when = new Menu("Show when");
+        ToggleGroup group = new ToggleGroup();
+        String[][] modes = {{"Never", ""}, {"Autonomous starts", "auto"}, {"Teleop starts", "teleop"}, {"Robot disables", "disabled"}};
+        for (String[] m : modes) {
+            RadioMenuItem r = new RadioMenuItem(m[0]);
+            r.setToggleGroup(group);
+            r.setSelected(page.json().path("showWhen").asText("").equals(m[1]));
+            r.setOnAction(e -> {
+                if (m[1].isEmpty()) page.json().remove("showWhen");
+                else page.json().put("showWhen", m[1]);
+                Config.save();
+            });
+            when.getItems().add(r);
+        }
         MenuItem up = Forms.item("Move up", () -> moveTab(i, i - 1));
         MenuItem down = Forms.item("Move down", () -> moveTab(i, i + 1));
         MenuItem delete = Forms.item("Delete tab...", () -> deleteTab(page));
         up.setDisable(i == 0);
         down.setDisable(i == tabs.size() - 1);
         delete.setDisable(tabs.size() == 1);
-        return new ContextMenu(rename, up, down, delete);
+        return new ContextMenu(rename, fit, when, up, down, delete);
+    }
+
+    private void renameTab(TabPage page) {
+        askTabName("Rename tab", page.name(), page).ifPresent(name -> {
+            page.rename(name);
+            Config.save();
+            refreshTabs();
+        });
     }
 
     private void addTab() {

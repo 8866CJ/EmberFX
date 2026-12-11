@@ -262,14 +262,14 @@ public final class ReadinessTile extends Tile {
                 default -> ChecklistTile.CHECKED;
             });
             icon.setStyle("-fx-stroke: " + switch (r.status()) {
-                case FAIL -> "#dc2626";
-                case WARN -> "#d97706";
+                case FAIL -> "#ef4444";
+                case WARN -> "#f59e0b";
                 default -> Style.GREEN;
             } + ";");
             Label detail = Style.styled(new Label(r.detail()), "muted");
             detail.setWrapText(true);
             Label name = new Label(r.name());
-            name.setStyle("-fx-font-weight: bold;");
+            name.setStyle("-fx-font-weight: bold; -fx-font-size: 14px;");
             HBox row = new HBox(8, icon, new VBox(1, name, detail));
             row.setAlignment(Pos.CENTER_LEFT);
             rows.getChildren().add(row);

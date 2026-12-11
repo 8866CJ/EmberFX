@@ -20,7 +20,7 @@ public final class SliderTile extends Tile {
         super(config);
         sub = track(NT.subDouble(config.topic(), Double.NaN)); // NaN = nothing yet, shown as --
         double min = config.optionDouble("min"), max = config.optionDouble("max"), step = config.optionDouble("step");
-        if (!(max > min)) { min = -1; max = 1; }
+        if (!(max > min)) { min = -1; max = 1; setHeaderValue("min must be below max"); } // the dialog should reject this; don't hide it
         slider = new Slider(min, max, Math.max(min, Math.min(max, 0)));
         if (step > 0) {
             slider.setBlockIncrement(step);

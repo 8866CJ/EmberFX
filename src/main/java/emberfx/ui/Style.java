@@ -21,10 +21,10 @@ public final class Style {
      * Inside the dashboard, prefer {@code node.getStyleClass().add("card")}.
      */
     public static final String CARD = """
-        -fx-background-color: #1e293b;
-        -fx-background-radius: 8;
-        -fx-border-color: rgba(148, 163, 184, 0.2);
-        -fx-border-radius: 8;
+        -fx-background-color: #1a2438;
+        -fx-background-radius: 10;
+        -fx-border-color: #334155;
+        -fx-border-radius: 10;
     """;
 
     /** 24x24 stroked icon paths for {@link #icon}. */

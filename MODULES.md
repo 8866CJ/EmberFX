@@ -98,15 +98,27 @@ The dashboard can close or disconnect at any moment, and everything it published
 - Publish a safe value first. The tuning tab sends "tuning off" before anything else.
 - On the robot, only use a dashboard value while its topic exists (`topic.exists()`), and fall back to your own default otherwise.
 
+## API version
+
+`DashModule.API_VERSION` numbers the module API (`DashModule`, `ModuleContext`, `Setting`, `TileType`, `Tile`). Add this to your module so the jar records what it was built against:
+
+```java
+@Override public int apiVersion() { return DashModule.API_VERSION; }
+```
+
+javac copies the constant into your class, so it stays at the value from build time. A dashboard with an older API skips the module and shows a message instead of failing later. A module without it counts as version 1. The number goes up only when a change would break existing modules (a removed or changed method), never for additions.
+
 ## Building and installing
 
 1. **Point your build at the dashboard jar.** Your jar compiles against it, but doesn't include it:
 
    ```groovy
    dependencies {
-       compileOnly files('path/to/EmberFX.jar')   // in the app folder: EmberFX\app\EmberFX.jar
+       compileOnly files('path/to/EmberFX.jar')
    }
    ```
+
+   The jar is `app\EmberFX.jar` inside the installed app, normally `%LOCALAPPDATA%\Programs\EmberFX\app\EmberFX.jar` (the portable zip has the same `EmberFX\app\EmberFX.jar`). The examples default to `build\libs\EmberFX.jar` in this repo and accept `-PdashboardJar=<path>` to use another one.
 
 2. **Register your module class.** Create `src/main/resources/META-INF/services/emberfx.DashModule` containing one line, your class name:
 
@@ -114,10 +126,13 @@ The dashboard can close or disconnect at any moment, and everything it published
    team.example.LimitLightModule
    ```
 
-3. **Build it and copy it into the modules folder.** From this repo:
+3. **Build it and copy it into the modules folder.** From this repo, build the dashboard jar first (`build\libs\EmberFX.jar`), or skip that step and pass `-PdashboardJar=` with the installed jar:
 
    ```powershell
+   .\gradlew.bat jar
    .\gradlew.bat -p examples\custom-tile jar
+   # or, against the installed app, without the first line:
+   # .\gradlew.bat -p examples\custom-tile jar "-PdashboardJar=$env:LOCALAPPDATA\Programs\EmberFX\app\EmberFX.jar"
    copy build\custom-tile\libs\custom-tile.jar $env:USERPROFILE\.emberfx\modules\
    ```
 

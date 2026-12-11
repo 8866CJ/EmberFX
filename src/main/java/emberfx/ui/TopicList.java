@@ -10,6 +10,7 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCode;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
@@ -37,6 +38,7 @@ public final class TopicList extends VBox {
         search.textProperty().addListener((obs, o, text) -> {
             String q = text.trim().toLowerCase();
             shown.setPredicate(t -> q.isEmpty() || t.path().toLowerCase().contains(q) || t.type().toLowerCase().contains(q));
+            list.getSelectionModel().selectFirst(); // type, then Enter
         });
         list.setCellFactory(v -> new ListCell<>() {
             {
@@ -69,10 +71,13 @@ public final class TopicList extends VBox {
 
     public FoundTopic selected() { return list.getSelectionModel().getSelectedItem(); }
 
-    /** Run when an item is double-clicked. */
+    /** Run when an item is double-clicked or Enter is pressed on it. */
     public void onChoose(Consumer<FoundTopic> action) {
         list.setOnMouseClicked(e -> {
             if (e.getClickCount() == 2 && selected() != null) action.accept(selected());
+        });
+        list.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER && selected() != null) action.accept(selected());
         });
     }
 

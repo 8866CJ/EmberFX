@@ -52,18 +52,25 @@ public final class Forms {
                 ComboBox<String> box = new ComboBox<>();
                 box.getItems().setAll(f.choices());
                 box.setValue(f.choices().contains(f.value()) ? f.value() : f.choices().get(0));
-                grid.add(new Label(f.label()), 0, row);
+                grid.add(label(f.label(), box), 0, row);
                 grid.add(box, 1, row++);
                 values.add(box::getValue);
             } else {
                 TextField tf = new TextField(f.value());
                 tf.setPrefColumnCount(30);
-                grid.add(new Label(f.label()), 0, row);
+                grid.add(label(f.label(), tf), 0, row);
                 grid.add(tf, 1, row++);
                 values.add(tf::getText);
             }
         }
         return values;
+    }
+
+    /** A label tied to its field, so screen readers and mnemonics find it. */
+    public static Label label(String text, javafx.scene.Node field) {
+        Label l = new Label(text);
+        l.setLabelFor(field);
+        return l;
     }
 
     public static GridPane grid() {

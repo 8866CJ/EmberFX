@@ -5,6 +5,7 @@ import emberfx.Setting;
 import emberfx.tiles.TileConfig;
 import emberfx.tiles.TileType;
 import emberfx.tiles.TileTypes;
+import javafx.event.ActionEvent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
@@ -16,6 +17,7 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -69,10 +71,10 @@ public final class TileDialog {
         topic.setPrefColumnCount(28);
 
         GridPane main = Forms.grid();
-        main.addRow(0, new Label("Topic"), new HBox(6, topic, browse));
-        main.addRow(1, new Label("Tile type"), type);
+        main.addRow(0, Forms.label("Topic", topic), new HBox(6, topic, browse));
+        main.addRow(1, Forms.label("Tile type", type), type);
         main.add(description, 1, 2);
-        main.addRow(3, new Label("Title"), title);
+        main.addRow(3, Forms.label("Title", title), title);
         description.setWrapText(true);
         description.setMaxWidth(420);
 
@@ -80,16 +82,28 @@ public final class TileDialog {
         d.setTitle(isNew ? "Add tile" : "Edit tile");
         d.setHeaderText(null);
         d.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-        d.getDialogPane().setContent(new VBox(14, main, options));
+        Label error = new Label();
+        error.setStyle("-fx-text-fill: " + Style.RED + ";");
+        error.setWrapText(true);
+        error.setMaxWidth(420);
+        error.setManaged(false);
+        error.setVisible(false);
+        d.getDialogPane().setContent(new VBox(14, main, options, error));
+        // A problem shows inline and keeps the dialog open.
+        d.getDialogPane().lookupButton(ButtonType.OK).addEventFilter(ActionEvent.ACTION, e -> {
+            String p = problem();
+            error.setText(p == null ? "" : p);
+            error.setManaged(p != null);
+            error.setVisible(p != null);
+            if (p != null) {
+                e.consume();
+                d.getDialogPane().getScene().getWindow().sizeToScene();
+            }
+        });
         // Most tiles start from a topic, so a new tile opens the browser first. Cancelling it cancels the tile.
         if (isNew && !TOPIC_OPTIONAL.contains(type.getValue().id()) && !pickTopic()) return false;
 
-        while (true) {
-            if (d.showAndWait().filter(b -> b == ButtonType.OK).isEmpty()) return false;
-            String problem = problem();
-            if (problem == null) break;
-            Forms.error(problem);
-        }
+        if (d.showAndWait().filter(b -> b == ButtonType.OK).isEmpty()) return false;
         save();
         return true;
     }
@@ -111,17 +125,33 @@ public final class TileDialog {
     /** What's wrong with the form, or null if it can be saved. */
     private String problem() {
         if (topic.getText().isBlank() && !TOPIC_OPTIONAL.contains(type.getValue().id())) return "Pick or type a topic.";
-        List<Setting> opts = type.getValue().options();
+        return check(type.getValue().options(), optionValues.stream().map(v -> v.get().trim()).toList());
+    }
+
+    /** What's wrong with these option values (in option order), or null: non-numbers, colors, min >= max. */
+    static String check(List<Setting> opts, List<String> values) {
+        Double min = null, max = null;
         for (int i = 0; i < opts.size(); i++) {
-            String v = optionValues.get(i).get().trim();
-            if (opts.get(i).kind() != Setting.Kind.NUMBER || v.isEmpty()) continue;
-            try {
-                Double.parseDouble(v);
-            } catch (NumberFormatException e) {
-                return opts.get(i).label() + " must be a number.";
+            Setting o = opts.get(i);
+            String v = values.get(i);
+            if (v.isEmpty()) continue;
+            if (o.kind() == Setting.Kind.NUMBER) {
+                try {
+                    double n = Double.parseDouble(v);
+                    if (o.key().equals("min")) min = n;
+                    if (o.key().equals("max")) max = n;
+                } catch (NumberFormatException e) {
+                    return o.label() + " must be a number.";
+                }
+            } else if (o.key().endsWith("Color")) {
+                try {
+                    Color.web(v);
+                } catch (IllegalArgumentException e) {
+                    return o.label() + " must be a color like #22c55e or red.";
+                }
             }
         }
-        return null;
+        return min != null && max != null && min >= max ? "Min must be less than max." : null;
     }
 
     private void save() {

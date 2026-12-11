@@ -4,6 +4,7 @@ pluginManagement {
     repositories {
         mavenLocal()
         gradlePluginPortal()
+        mavenCentral() // GradleRIO's own dependencies (e.g. org.apache.sshd) are not on the plugin portal
         String frcYear = '2026'
         File frcHome
         if (OperatingSystem.current().isWindows()) {

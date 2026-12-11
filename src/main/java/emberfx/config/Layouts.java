@@ -48,11 +48,13 @@ public final class Layouts {
         return parse(response.body());
     }
 
-    /** The "tabs" of a layout or full config file. */
+    /** The "tabs" of a layout or full config file. Elastic layouts are converted; anything else without tiles is rejected. */
     public static ArrayNode parse(String json) throws IOException {
         JsonNode tabs = JSON.readTree(json).path("tabs");
         if (!(tabs instanceof ArrayNode a)) throw new IOException("no \"tabs\" list in the layout");
-        return a;
+        if (ElasticImport.isElastic(a)) return ElasticImport.convert(a);
+        for (JsonNode tab : a) if (tab.path("tiles") instanceof ArrayNode) return a;
+        throw new IOException("not an EmberFX layout: no tab has a \"tiles\" list (Elastic layouts and EmberFX layouts are supported)");
     }
 
     /**

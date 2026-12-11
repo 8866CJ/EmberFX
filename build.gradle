@@ -26,7 +26,8 @@ def javafxVersion = '17.0.2'
 def javafxModules = ['javafx.base', 'javafx.controls', 'javafx.graphics']
 def osName = System.getProperty('os.name').toLowerCase()
 def isWindows = osName.contains('win')
-def javafxPlatform = isWindows ? 'win' : osName.contains('mac') ? 'mac' : 'linux'
+def arm = System.getProperty('os.arch') in ['aarch64', 'arm64']
+def javafxPlatform = isWindows ? 'win' : osName.contains('mac') ? (arm ? 'mac-aarch64' : 'mac') : (arm ? 'linux-aarch64' : 'linux')
 
 wpi.java.debugJni = false
 
@@ -51,6 +52,7 @@ tasks.withType(JavaCompile).configureEach {
 test {
     // "realdata" tests use real robot logs that only exist on a developer's machine: ./gradlew test -PrealData
     useJUnitPlatform { if (!project.hasProperty('realData')) excludeTags 'realdata' }
+    systemProperty 'emberfx.dir', layout.buildDirectory.dir('test-home/.emberfx').get().asFile.absolutePath // tests never touch the real ~/.emberfx
 }
 wpi.java.configureTestTasks(test)
 
@@ -58,7 +60,7 @@ wpi.java.configureTestTasks(test)
 jar {
     from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
     exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'module-info.class'
-    manifest { attributes 'Main-Class': mainClass }
+    manifest { attributes 'Main-Class': mainClass, 'Implementation-Version': appVersion }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
@@ -79,7 +81,7 @@ tasks.register('runJavaFX', JavaExec) {
     group = 'application'
     description = 'Runs the dashboard from source'
     classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'emberfx.app.MainApp'
+    getMainClass().set('emberfx.app.MainApp') // not "mainClass =": that would assign the script variable above
     def natives = wpi.java.getExtractNativeReleaseArtifacts()
     dependsOn natives
     doFirst {
@@ -141,7 +143,7 @@ def appImage = tasks.register('appImage') {
             includeEmptyDirs = false
         }
         services.files.copy { from 'scripts'; include 'register-ds.*', 'reset-config.bat'; into image }
-        services.files.copy { from 'README.md', 'PROJECT_OVERVIEW.md', 'MODULES.md'; into image }
+        services.files.copy { from 'README.md', 'PROJECT_OVERVIEW.md', 'MODULES.md', 'LICENSE', 'WPILib-License.md', 'THIRD-PARTY-NOTICES.md'; into image }
         services.files.copy { from 'installer/emberfx.ico'; into image; rename { "${appName}.ico" } } // the installer's icon
     }
 }

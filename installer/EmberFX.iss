@@ -35,6 +35,7 @@ UninstallDisplayIcon={app}\EmberFX.exe
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+LicenseFile={#SourceDir}\LICENSE
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"

@@ -31,8 +31,9 @@ public final class ToggleTile extends Tile {
     @Override
     public void update() {
         boolean on = sub.get();
+        toggle.setOpacity(noData(sub) ? 0.4 : 1); // robot hasn't published it: dimmed, "--"
         toggle.setSelected(on);
         toggle.setAlignment(on ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
-        thumb.setText(config.option(on ? "onText" : "offText"));
+        thumb.setText(noData(sub) ? "--" : config.option(on ? "onText" : "offText"));
     }
 }

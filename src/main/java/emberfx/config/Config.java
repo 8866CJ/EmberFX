@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.function.Consumer;
 
 import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
@@ -19,7 +20,7 @@ import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
  *
  * <pre>
  * {
- *   "team": 254, "title": "EmberFX", "gridSize": 10, "locked": false,
+ *   "team": 254, "title": "EmberFX", "gridSize": 10,
  *   "robotProject": "C:\\code\\MyRobot",
  *   "tabs": [ { "name": "Driver", "tiles": [ { "type": "text", "title": "...", "topic": "...",
  *                                              "x": 0, "y": 0, "w": 200, "h": 120, "options": { ... } } ] } ],
@@ -30,7 +31,7 @@ import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
  * Missing keys fall back to the defaults in code, so an empty file is a valid config.
  */
 public final class Config {
-    public static final Path DIR = Paths.get(System.getProperty("user.home"), ".emberfx");
+    public static final Path DIR = Paths.get(System.getProperty("emberfx.dir", System.getProperty("user.home") + "/.emberfx")); // emberfx.dir: tests use a scratch folder
     public static final Path FILE = DIR.resolve("config.json");
     private static final ObjectMapper JSON = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
     private static final System.Logger LOG = System.getLogger(Config.class.getName());
@@ -43,6 +44,10 @@ public final class Config {
     private static String loadError; // set when config.json couldn't be read; shown once at startup
     private static boolean frozen;   // true = never write (file unreadable, or replaced until restart)
     private static ObjectNode root = load();
+    private static boolean locked = hasTiles(root); // every launch starts locked; only an empty config starts in edit mode
+    private static Consumer<String> errorHandler; // where save problems are shown, set by the window
+    private static boolean saveProblemReported;
+    private static String pendingProblem; // a save problem from before the window set a handler
 
     private Config() {}
 
@@ -75,7 +80,7 @@ public final class Config {
 
     /** First launch after the rename: move the old data folder (config, logs, modules) to the new name. */
     private static void moveOldDataDir() {
-        if (Files.exists(DIR) || !Files.isDirectory(OLD_DIR)) return;
+        if (System.getProperty("emberfx.dir") != null || Files.exists(DIR) || !Files.isDirectory(OLD_DIR)) return;
         try {
             Files.move(OLD_DIR, DIR);
             migratedFromOldName = true;
@@ -94,8 +99,36 @@ public final class Config {
     /** Tiles snap to this many pixels while dragging. 1 turns snapping off. */
     public static int gridSize() { return Math.max(1, root.path("gridSize").asInt(10)); }
 
-    /** When locked, tiles and tabs can't be moved, added or removed. Buttons and sliders still work. */
-    public static boolean locked() { return root.path("locked").asBoolean(false); }
+    /** When locked, tiles and tabs can't be moved, added or removed. Buttons and sliders still work. Not saved: each launch starts locked. */
+    public static boolean locked() { return locked; }
+
+    public static void setLocked(boolean value) { locked = value; }
+
+    /** Fresh install: no tile in any tab, so the first launch opens in edit mode with the panel showing. */
+    static boolean hasTiles(ObjectNode config) {
+        for (JsonNode tab : config.path("tabs")) if (!tab.path("tiles").isEmpty()) return true;
+        return false;
+    }
+
+    /** Where to tell the user the config couldn't be saved (once per session). */
+    public static synchronized void setErrorHandler(Consumer<String> handler) {
+        errorHandler = handler;
+        if (pendingProblem != null) {
+            String text = pendingProblem;
+            pendingProblem = null;
+            reportSaveProblem(text);
+        }
+    }
+
+    private static synchronized void reportSaveProblem(String text) {
+        if (saveProblemReported) return;
+        if (errorHandler == null) { // not shown yet: keep it for the handler
+            pendingProblem = text;
+            return;
+        }
+        saveProblemReported = true;
+        errorHandler.accept(text);
+    }
 
     /** Folder of the team's robot code, scanned for topic names. Empty when not linked. */
     public static String robotProject() { return root.path("robotProject").asText(""); }
@@ -124,7 +157,10 @@ public final class Config {
     }
 
     public static synchronized void save() {
-        if (frozen) return;
+        if (frozen) {
+            reportSaveProblem("Changes aren't being saved: config.json was replaced or couldn't be read. Restart to save again.");
+            return;
+        }
         try {
             Files.createDirectories(DIR);
             Path tmp = FILE.resolveSibling("config.json.tmp");
@@ -132,6 +168,7 @@ public final class Config {
             Files.move(tmp, FILE, REPLACE_EXISTING, ATOMIC_MOVE); // never leaves a half-written config
         } catch (IOException e) {
             LOG.log(System.Logger.Level.ERROR, "Couldn't save " + FILE, e);
+            reportSaveProblem("Couldn't save config.json (" + e.getMessage() + "). Your changes will be lost when you close.");
         }
     }
 
